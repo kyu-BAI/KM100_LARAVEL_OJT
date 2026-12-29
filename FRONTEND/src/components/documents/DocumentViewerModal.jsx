@@ -44,7 +44,7 @@ export default function DocumentViewerModal({
   palette
 }) {
   const p = palette || DEFAULT_BRAND.palette;
-  const [isModalMaximized, setIsModalMaximized] = useState(false);
+  const [isModalMaximized, setIsModalMaximized] = useState(true);
   const [isImageMaximized, setIsImageMaximized] = useState(false);
   const [isItemsExpanded, setIsItemsExpanded] = useState(true);
   const [zoomLevel, setZoomLevel] = useState(1);
@@ -109,19 +109,25 @@ export default function DocumentViewerModal({
   const isSalesOrIncome = viewItem?.category === 'Sales' || viewItem?.category === 'Income';
   const displayTitle = isConsumable ? (viewItem?.title || viewItem?.fileName?.replace(/\.item$/i, '')) : viewItem?.fileName;
 
+  useEffect(() => {
+    if (viewItem) setIsModalMaximized(true);
+  }, [viewItem?.id]);
+
   return (
-    <Modal visible={!!viewItem} transparent animationType="fade">
-        <View style={[styles.modalOverlay, isMobile && styles.modalOverlayMobile]}>
+    <Modal visible={!!viewItem} transparent={!isModalMaximized && !isMobile} animationType="fade">
+        <View style={[styles.modalOverlay, isMobile && styles.modalOverlayMobile, (isModalMaximized || isMobile) && { padding: 0 }]}>
           <View style={[
             styles.viewerModalContainer,
             isMobile && styles.modalContainerMobile,
             isLight && styles.viewerModalContainerLight,
-            isModalMaximized && {
-              width: '98vw',
-              maxWidth: '98vw',
-              height: '96vh',
-              maxHeight: '96vh',
-              borderRadius: 8,
+            (isModalMaximized || isMobile) && {
+              width: '100%',
+              maxWidth: '100%',
+              height: '100%',
+              maxHeight: '100%',
+              borderRadius: 0,
+              borderWidth: 0,
+              flex: 1,
             }
           ]}>
             <View style={[styles.viewerHeader, isMobile && styles.modalHeaderMobile, isLight && styles.modalHeaderLight]}>
@@ -213,7 +219,150 @@ export default function DocumentViewerModal({
               </View>
             </View>
 
-            <ScrollView style={[styles.viewerBody, isLight && styles.modalBodyLight]}>
+            <ScrollView style={[styles.viewerBody, isLight && styles.modalBodyLight]} contentContainerStyle={{ paddingBottom: 24 }}>
+              <View style={{ flexDirection: isMobile ? 'column' : 'row', gap: 18, alignItems: 'flex-start' }}>
+                {/* Left Column: Receipt Photo */}
+                {hasImageSource && (
+                  <View style={[styles.viewerSection, { flex: isMobile ? undefined : 1.15, width: isMobile ? '100%' : undefined, marginBottom: 0 }]}>
+                    <View style={styles.previewHeaderRow}>
+                      <Text style={styles.viewerSectionTitle}>RECEIPT PHOTO</Text>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                        <TouchableOpacity
+                          style={{
+                            flexDirection: 'row',
+                            alignItems: 'center',
+                            gap: 6,
+                            backgroundColor: isLight ? p.soft : `rgba(${p.rgb}, 0.12)`,
+                            borderColor: isLight ? p.softBorder : `rgba(${p.rgb}, 0.3)`,
+                            borderWidth: 1,
+                            paddingHorizontal: 10,
+                            paddingVertical: 5,
+                            borderRadius: 8,
+                            cursor: 'pointer'
+                          }}
+                          onPress={() => {
+                            setZoomLevel(1);
+                            setRotation(0);
+                            setIsImageMaximized(true);
+                          }}
+                          title="Maximize receipt image to inspect full quality"
+                        >
+                          <Maximize2 size={13} color={p.primary} />
+                          <Text style={{ fontSize: 11, fontWeight: '700', color: p.primary }}>
+                            Maximize Photo
+                          </Text>
+                        </TouchableOpacity>
+
+                        {onSaveUprightPhoto && (
+                          <TouchableOpacity
+                            style={{
+                              flexDirection: 'row',
+                              alignItems: 'center',
+                              gap: 5,
+                              backgroundColor: isLight ? '#f5f3ef' : 'rgba(255, 255, 255, 0.08)',
+                              borderColor: isLight ? '#d6d2c9' : 'rgba(255, 255, 255, 0.15)',
+                              borderWidth: 1,
+                              paddingHorizontal: 9,
+                              paddingVertical: 5,
+                              borderRadius: 8,
+                              cursor: isSavingUpright ? 'wait' : 'pointer'
+                            }}
+                            disabled={isSavingUpright}
+                            onPress={async () => {
+                              if (isSavingUpright || !receiptImageUri) return;
+                              setIsSavingUpright(true);
+                              try {
+                                const rotated = await rotateImageDataUrl(receiptImageUri, 90, 0.88);
+                                await onSaveUprightPhoto(viewItem, rotated);
+                              } finally {
+                                setIsSavingUpright(false);
+                              }
+                            }}
+                            title="Rotate receipt 90° clockwise and save permanently upright"
+                          >
+                            <RotateCw size={13} color={p.primary} />
+                            <Text style={{ fontSize: 11, fontWeight: '600', color: p.primary }}>
+                              {isSavingUpright ? 'Saving...' : 'Rotate Upright'}
+                            </Text>
+                          </TouchableOpacity>
+                        )}
+                      </View>
+                    </View>
+
+                    <TouchableOpacity
+                      activeOpacity={0.92}
+                      onPress={() => {
+                        setZoomLevel(1);
+                        setRotation(0);
+                        setIsImageMaximized(true);
+                      }}
+                      style={[styles.scannedImageViewerBox, { position: 'relative', cursor: 'zoom-in' }]}
+                      title="Click image to open in full screen inspection mode"
+                    >
+                      {receiptImageUri ? (
+                        <img
+                          src={receiptImageUri}
+                          alt="Scanned receipt"
+                          style={{
+                            width: '100%',
+                            height: isMobile ? 360 : (isModalMaximized ? '72vh' : 460),
+                            objectFit: 'contain',
+                            borderRadius: 8,
+                            backgroundColor: isLight ? '#f5f3ef' : '#0c1322',
+                            display: 'block'
+                          }}
+                        />
+                      ) : (
+                        <View style={{
+                          width: '100%',
+                          height: isMobile ? 320 : 460,
+                          borderRadius: 8,
+                          backgroundColor: isLight ? '#f5f3ef' : '#0c1322',
+                          alignItems: 'center',
+                          justifyContent: 'center'
+                        }}>
+                          <Text style={{ fontSize: 13, color: isLight ? '#78716c' : '#94a3b8' }}>
+                            Loading receipt photo...
+                          </Text>
+                        </View>
+                      )}
+                      <TouchableOpacity
+                        activeOpacity={0.8}
+                        onPress={(e) => {
+                          e.stopPropagation?.();
+                          setZoomLevel(1);
+                          setRotation(0);
+                          setIsImageMaximized(true);
+                        }}
+                        style={{
+                          position: 'absolute',
+                          bottom: 12,
+                          right: 12,
+                          backgroundColor: 'rgba(15, 23, 42, 0.88)',
+                          paddingHorizontal: 12,
+                          paddingVertical: 7,
+                          borderRadius: 8,
+                          borderWidth: 1,
+                          borderColor: p.onDark,
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          gap: 6,
+                          cursor: 'pointer',
+                          zIndex: 10
+                        }}
+                        accessibilityRole="button"
+                        accessibilityLabel="Maximize receipt image"
+                        title="Click to maximize receipt image"
+                      >
+                        <Maximize2 size={13} color={p.onDark} />
+                        <Text style={{ color: '#f8fafc', fontSize: 11, fontWeight: '700' }}>Click to Maximize</Text>
+                      </TouchableOpacity>
+                    </TouchableOpacity>
+                  </View>
+                )}
+
+                {/* Right Column: Vital Receipt Data + Listed Items */}
+                <View style={{ flex: 1, minWidth: 0, width: isMobile ? '100%' : undefined, gap: 14 }}>
               {(() => {
                 const storeName = viewItem?.establishment || viewItem?.previewData?.establishment || viewItem?.entity || 'General';
                 const receiptDate = viewItem?.receiptDate || viewItem?.previewData?.receipt_date || viewItem?.scannedDate || viewItem?.createdAt || '-';
@@ -224,7 +373,7 @@ export default function DocumentViewerModal({
 
                 return (
                   <>
-                    <View style={styles.viewerStatsGrid}>
+                    <View style={[styles.viewerStatsGrid, { marginBottom: 0 }]}>
                       <View style={styles.viewerStatBox}>
                         <Text style={styles.viewerStatLabel}>{isConsumable ? 'ESTABLISHMENT' : 'STORE / ESTABLISHMENT'}</Text>
                         <Text style={[styles.viewerStatValue, { color: p.primary }]} numberOfLines={1}>
@@ -271,7 +420,7 @@ export default function DocumentViewerModal({
                     </View>
 
                     {rawNotes && !isAutoDumpNotes && (
-                      <View style={styles.viewerSection}>
+                      <View style={[styles.viewerSection, { marginBottom: 0 }]}>
                         <Text style={styles.viewerSectionTitle}>NOTES</Text>
                         <View style={styles.notesBox}>
                           <Text style={styles.notesText}>{rawNotes}</Text>
@@ -350,146 +499,6 @@ export default function DocumentViewerModal({
                       </View>
                     </View>
                   </View>
-                </View>
-              )}
-
-              {/* Scanned Physical Receipt Image Attachment */}
-              {hasImageSource && (
-                <View style={styles.viewerSection}>
-                  <View style={styles.previewHeaderRow}>
-                    <Text style={styles.viewerSectionTitle}>RECEIPT PHOTO</Text>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                      <TouchableOpacity
-                        style={{
-                          flexDirection: 'row',
-                          alignItems: 'center',
-                          gap: 6,
-                          backgroundColor: isLight ? p.soft : `rgba(${p.rgb}, 0.12)`,
-                          borderColor: isLight ? p.softBorder : `rgba(${p.rgb}, 0.3)`,
-                          borderWidth: 1,
-                          paddingHorizontal: 10,
-                          paddingVertical: 5,
-                          borderRadius: 8,
-                          cursor: 'pointer'
-                        }}
-                        onPress={() => {
-                          setZoomLevel(1);
-                          setRotation(0);
-                          setIsImageMaximized(true);
-                        }}
-                        title="Maximize receipt image to inspect full quality"
-                      >
-                        <Maximize2 size={13} color={p.primary} />
-                        <Text style={{ fontSize: 11, fontWeight: '700', color: p.primary }}>
-                          Maximize Photo
-                        </Text>
-                      </TouchableOpacity>
-
-                      {onSaveUprightPhoto && (
-                        <TouchableOpacity
-                          style={{
-                            flexDirection: 'row',
-                            alignItems: 'center',
-                            gap: 5,
-                            backgroundColor: isLight ? '#f5f3ef' : 'rgba(255, 255, 255, 0.08)',
-                            borderColor: isLight ? '#d6d2c9' : 'rgba(255, 255, 255, 0.15)',
-                            borderWidth: 1,
-                            paddingHorizontal: 9,
-                            paddingVertical: 5,
-                            borderRadius: 8,
-                            cursor: isSavingUpright ? 'wait' : 'pointer'
-                          }}
-                          disabled={isSavingUpright}
-                          onPress={async () => {
-                            if (isSavingUpright || !receiptImageUri) return;
-                            setIsSavingUpright(true);
-                            try {
-                              const rotated = await rotateImageDataUrl(receiptImageUri, 90, 0.88);
-                              await onSaveUprightPhoto(viewItem, rotated);
-                            } finally {
-                              setIsSavingUpright(false);
-                            }
-                          }}
-                          title="Rotate receipt 90° clockwise and save permanently upright"
-                        >
-                          <RotateCw size={13} color={p.primary} />
-                          <Text style={{ fontSize: 11, fontWeight: '600', color: p.primary }}>
-                            {isSavingUpright ? 'Saving...' : 'Rotate Upright'}
-                          </Text>
-                        </TouchableOpacity>
-                      )}
-                    </View>
-                  </View>
-
-                  <TouchableOpacity
-                    activeOpacity={0.92}
-                    onPress={() => {
-                      setZoomLevel(1);
-                      setRotation(0);
-                      setIsImageMaximized(true);
-                    }}
-                    style={[styles.scannedImageViewerBox, { position: 'relative', cursor: 'zoom-in' }]}
-                    title="Click image to open in full screen inspection mode"
-                  >
-                    {receiptImageUri ? (
-                      <img
-                        src={receiptImageUri}
-                        alt="Scanned receipt"
-                        style={{
-                          width: '100%',
-                          height: isModalMaximized ? 540 : 380,
-                          objectFit: 'contain',
-                          borderRadius: 8,
-                          backgroundColor: isLight ? '#f5f3ef' : '#0c1322',
-                          display: 'block'
-                        }}
-                      />
-                    ) : (
-                      <View style={{
-                        width: '100%',
-                        height: isModalMaximized ? 540 : 380,
-                        borderRadius: 8,
-                        backgroundColor: isLight ? '#f5f3ef' : '#0c1322',
-                        alignItems: 'center',
-                        justifyContent: 'center'
-                      }}>
-                        <Text style={{ fontSize: 13, color: isLight ? '#78716c' : '#94a3b8' }}>
-                          Loading receipt photo...
-                        </Text>
-                      </View>
-                    )}
-                    <TouchableOpacity
-                      activeOpacity={0.8}
-                      onPress={(e) => {
-                        e.stopPropagation?.();
-                        setZoomLevel(1);
-                        setRotation(0);
-                        setIsImageMaximized(true);
-                      }}
-                      style={{
-                        position: 'absolute',
-                        bottom: 12,
-                        right: 12,
-                        backgroundColor: 'rgba(15, 23, 42, 0.88)',
-                        paddingHorizontal: 12,
-                        paddingVertical: 7,
-                        borderRadius: 8,
-                        borderWidth: 1,
-                        borderColor: p.onDark,
-                        flexDirection: 'row',
-                        alignItems: 'center',
-                        gap: 6,
-                        cursor: 'pointer',
-                        zIndex: 10
-                      }}
-                      accessibilityRole="button"
-                      accessibilityLabel="Maximize receipt image"
-                      title="Click to maximize receipt image"
-                    >
-                      <Maximize2 size={13} color={p.onDark} />
-                      <Text style={{ color: '#f8fafc', fontSize: 11, fontWeight: '700' }}>Click to Maximize</Text>
-                    </TouchableOpacity>
-                  </TouchableOpacity>
                 </View>
               )}
 
@@ -629,6 +638,8 @@ export default function DocumentViewerModal({
                   </View>
                 );
               })()}
+                </View>
+              </View>
             </ScrollView>
           </View>
         </View>

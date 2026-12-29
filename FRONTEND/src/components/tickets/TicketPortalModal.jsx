@@ -1281,26 +1281,25 @@ function TicketReceiptPreviewModal({
     `₱${(Number(v) || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
   return (
-    <Modal visible={Boolean(ticket)} transparent animationType="fade" onRequestClose={onClose}>
+    <Modal visible={Boolean(ticket)} transparent={false} animationType="fade" onRequestClose={onClose}>
       <View
         style={{
           flex: 1,
-          backgroundColor: 'rgba(15, 23, 42, 0.65)',
-          alignItems: 'center',
-          justifyContent: 'center',
-          padding: isPhone ? 10 : 20,
+          backgroundColor: bgCard,
+          padding: 0,
         }}
       >
         <View
           style={{
             width: '100%',
-            maxWidth: 1060,
-            maxHeight: isPhone ? '95%' : '92%',
+            height: '100%',
+            maxWidth: '100%',
+            maxHeight: '100%',
             backgroundColor: bgCard,
-            borderRadius: RADIUS.lg,
-            borderWidth: 1,
-            borderColor: borderCol,
+            borderRadius: 0,
+            borderWidth: 0,
             overflow: 'hidden',
+            flex: 1,
           }}
         >
           {/* Header */}
@@ -1342,7 +1341,7 @@ function TicketReceiptPreviewModal({
             </TouchableOpacity>
           </View>
 
-          <ScrollView style={{ flexShrink: 1 }} contentContainerStyle={{ padding: isPhone ? 14 : 18, gap: 14 }}>
+          <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: isPhone ? 14 : 18, gap: 14 }}>
             <View style={{ flexDirection: isPhone ? 'column' : 'row', gap: 16, alignItems: 'stretch' }}>
               {/* Left: Scanned Receipt Image */}
               <View
