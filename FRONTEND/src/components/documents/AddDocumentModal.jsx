@@ -260,11 +260,29 @@ export default function AddDocumentModal({
       setIsRotatingPhoto(false);
     }
   };
+  const isMobileFullCamera = Boolean(isMobile && addMode === 'scan' && cameraActive && !capturedReceiptPhoto);
+
   return (
-    <Modal visible={showAddModal} transparent animationType="fade">
-      <View style={[styles.modalOverlay, isMobile && styles.modalOverlayMobile]}>
-        <View style={[styles.formModalContainer, isMobile && styles.modalContainerMobile, isLight && styles.formModalContainerLight]}>
+    <Modal visible={showAddModal} transparent={!isMobileFullCamera} animationType="fade">
+      <View style={[styles.modalOverlay, isMobile && styles.modalOverlayMobile, isMobileFullCamera && { padding: 0, backgroundColor: '#000000' }]}>
+        <View style={[
+          styles.formModalContainer,
+          isMobile && styles.modalContainerMobile,
+          isLight && styles.formModalContainerLight,
+          isMobileFullCamera && {
+            width: '100%',
+            height: '100%',
+            maxWidth: '100%',
+            maxHeight: '100%',
+            borderRadius: 0,
+            borderWidth: 0,
+            margin: 0,
+            backgroundColor: '#000000',
+            flex: 1,
+          }
+        ]}>
           {/* Modal Header */}
+          {!isMobileFullCamera && (
           <View style={[styles.modalHeader, isMobile && styles.modalHeaderMobile, isLight && styles.modalHeaderLight]}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1, minWidth: 0 }}>
               {addMode !== 'options' && !editingConsumableId ? (
@@ -320,6 +338,7 @@ export default function AddDocumentModal({
               <X size={18} color={isLight ? '#57534e' : '#94a3b8'} />
             </TouchableOpacity>
           </View>
+          )}
 
           {/* ---------------------------------------------------- */}
           {/* STAGE 1: THE TWO OPTIONS (Insert OR Scan)             */}
@@ -964,8 +983,14 @@ export default function AddDocumentModal({
           {/* ---------------------------------------------------- */}
           {addMode === 'scan' && (
             <>
-              <ScrollView style={styles.modalBody} showsVerticalScrollIndicator={false}>
+              <ScrollView
+                style={[styles.modalBody, isMobileFullCamera && { padding: 0, paddingHorizontal: 0, paddingVertical: 0, flex: 1 }]}
+                contentContainerStyle={isMobileFullCamera ? { flexGrow: 1, height: '100%', padding: 0 } : undefined}
+                showsVerticalScrollIndicator={false}
+              >
                 {/* Step A: Choose what receipt you are about to scan */}
+                {!isMobileFullCamera && (
+                <>
                 <Text style={styles.scanSectionHeading}>
                   Receipt Category
                 </Text>
@@ -1025,6 +1050,8 @@ export default function AddDocumentModal({
                     Capture Receipt
                   </Text>
                 </View>
+                </>
+                )}
 
                 {/* Native mobile camera input */}
                 <input
@@ -1846,12 +1873,9 @@ export default function AddDocumentModal({
                 ) : cameraActive ? (
                   /* Live Camera Viewfinder with Scanner Frame (Full-screen on mobile) */
                   <View style={isMobile ? {
-                    position: 'fixed',
-                    top: 0,
-                    left: 0,
-                    right: 0,
-                    bottom: 0,
-                    zIndex: 9999,
+                    flex: 1,
+                    width: '100%',
+                    height: '100%',
                     backgroundColor: '#000000',
                     flexDirection: 'column',
                     justifyContent: 'space-between'
@@ -2074,6 +2098,7 @@ export default function AddDocumentModal({
                 )}
               </ScrollView>
 
+              {!isMobileFullCamera && (
               <View style={styles.modalFooter}>
                 <TouchableOpacity
                   style={styles.btnSecondary}
@@ -2085,6 +2110,7 @@ export default function AddDocumentModal({
                   <Text style={styles.btnSecondaryText}>Back</Text>
                 </TouchableOpacity>
               </View>
+              )}
             </>
           )}
         </View>
