@@ -1294,8 +1294,8 @@ function TicketReceiptPreviewModal({
         <View
           style={{
             width: '100%',
-            maxWidth: 860,
-            maxHeight: isPhone ? '94%' : '90%',
+            maxWidth: 1060,
+            maxHeight: isPhone ? '95%' : '92%',
             backgroundColor: bgCard,
             borderRadius: RADIUS.lg,
             borderWidth: 1,
@@ -1347,8 +1347,8 @@ function TicketReceiptPreviewModal({
               {/* Left: Scanned Receipt Image */}
               <View
                 style={{
-                  flex: isPhone ? undefined : 1.05,
-                  minHeight: isPhone ? 240 : 340,
+                  flex: isPhone ? undefined : 1.35,
+                  minHeight: isPhone ? 360 : 520,
                   backgroundColor: isLight ? '#f8fafc' : '#0f172a',
                   borderRadius: RADIUS.md,
                   borderWidth: 1,
@@ -1393,7 +1393,7 @@ function TicketReceiptPreviewModal({
                   ) : null}
                 </View>
 
-                <View style={{ flex: 1, minHeight: isPhone ? 210 : 300, alignItems: 'center', justifyContent: 'center', padding: 10, overflow: 'auto' }}>
+                <View style={{ flex: 1, minHeight: isPhone ? 320 : 480, alignItems: 'center', justifyContent: 'center', padding: 4, overflow: 'auto' }}>
                   {loadingImg ? (
                     <View style={{ alignItems: 'center', gap: 8 }}>
                       <ActivityIndicator size="small" color={p.primary} />
@@ -1403,11 +1403,15 @@ function TicketReceiptPreviewModal({
                     <img
                       src={imageUri}
                       alt={`Receipt for ${ticket.title}`}
+                      onClick={() => setZoomed(z => !z)}
+                      title={zoomed ? 'Click to fit' : 'Click to zoom'}
                       style={{
-                        maxWidth: zoomed ? '160%' : '100%',
-                        maxHeight: zoomed ? 'none' : (isPhone ? 280 : 380),
+                        width: zoomed ? '180%' : '100%',
+                        maxWidth: zoomed ? 'none' : '100%',
+                        maxHeight: zoomed ? 'none' : (isPhone ? 440 : 580),
                         objectFit: 'contain',
                         borderRadius: 6,
+                        cursor: zoomed ? 'zoom-out' : 'zoom-in',
                         transform: `rotate(${rotation}deg)`,
                         transition: 'transform 150ms ease',
                       }}
