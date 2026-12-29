@@ -250,8 +250,8 @@ export default React.memo(function SalesIncomeCalendarView({
 
   return (
     <>
-      <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={true}>
-        <View style={{ padding: 16, gap: 16 }}>
+      <ScrollView style={{ flex: 1, minWidth: 0 }} showsVerticalScrollIndicator={true}>
+        <View style={{ padding: isMobile ? 12 : 16, gap: isMobile ? 12 : 16, minWidth: 0 }}>
           {isSales ? (
             /* Live sales analytics dashboard */
             <SalesCharts

@@ -526,112 +526,51 @@ function ChartCard({ title, infoTooltip, subtitle, right, children, theme, style
  * card never leaves drag stuck).
  */
 function SwipePager({ pageKeys, activeKey, renderPage, onChangePage, onPanEnd, style }) {
-  const [width, setWidth] = useState(0);
   const [grabbing, setGrabbing] = useState(false);
-  const scrollRef = useRef(null);
-  const scrollXRef = useRef(0);
-  const lockUntilRef = useRef(0);
-  const settleTimerRef = useRef(null);
   const dragRef = useRef(null);
   const touchRef = useRef(null);
-  const snapStyleRef = useRef(null);
   const count = Math.max(pageKeys.length, 1);
   const activeIndex = Math.max(0, Math.min(count - 1, pageKeys.indexOf(activeKey)));
 
-  const scrollTo = (x, animated = false) => {
-    scrollXRef.current = x;
-    scrollRef.current?.scrollTo({ x, y: 0, animated });
-  };
-
-  // Recentre synchronously (before paint) whenever the parent switches page.
-  useLayoutEffect(() => {
-    if (!width) return undefined;
-    lockUntilRef.current = Date.now() + 360;
-    scrollTo(activeIndex * width, false);
-    const raf = typeof requestAnimationFrame === 'function'
-      ? requestAnimationFrame(() => scrollTo(activeIndex * width, false))
-      : null;
-    return () => {
-      if (raf != null && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(raf);
-    };
-  }, [width, activeIndex, activeKey]);
-
-  useEffect(() => () => {
-    clearTimeout(settleTimerRef.current);
-    const node = scrollRef.current?.getScrollableNode?.();
-    if (node && snapStyleRef.current != null) node.style.scrollSnapType = snapStyleRef.current;
-  }, []);
-
-  const settleAt = (x, velocityDx = 0) => {
-    if (!width) return;
-    let page;
-    const deltaFromActive = x - activeIndex * width;
-    if (Math.abs(velocityDx) > 36 || Math.abs(deltaFromActive) > width * 0.22) {
-      if (deltaFromActive > 0) page = Math.min(count - 1, activeIndex + 1);
-      else if (deltaFromActive < 0) page = Math.max(0, activeIndex - 1);
-      else page = activeIndex;
-    } else {
-      page = Math.max(0, Math.min(count - 1, Math.round(x / width)));
+  const triggerStep = (dx) => {
+    if (count <= 1) return;
+    if (dx < -40 && activeIndex < count - 1) {
+      onPanEnd?.();
+      onChangePage?.(activeIndex + 1);
+    } else if (dx > 40 && activeIndex > 0) {
+      onPanEnd?.();
+      onChangePage?.(activeIndex - 1);
     }
-    if (page === activeIndex) {
-      lockUntilRef.current = Date.now() + 300;
-      scrollTo(page * width, true);
-      return;
-    }
-    scrollTo(page * width, true);
-    onChangePage?.(page);
-  };
-
-  const handleScroll = (event) => {
-    const x = event?.nativeEvent?.contentOffset?.x || 0;
-    scrollXRef.current = x;
-    if (dragRef.current || Date.now() < lockUntilRef.current) return;
-    clearTimeout(settleTimerRef.current);
-    settleTimerRef.current = setTimeout(() => settleAt(x), 110);
   };
 
   const handleMouseDown = (event) => {
     if (event?.button !== undefined && event.button !== 0) return;
     if (count <= 1) return;
-    clearTimeout(settleTimerRef.current);
     dragRef.current = {
       startX: event.clientX,
       lastX: event.clientX,
-      startScroll: scrollXRef.current,
       moved: false,
     };
     setGrabbing(true);
-    const node = scrollRef.current?.getScrollableNode?.();
-    if (node) {
-      if (snapStyleRef.current == null) snapStyleRef.current = node.style.scrollSnapType || '';
-      node.style.scrollSnapType = 'none';
-    }
   };
 
   useEffect(() => {
     if (!grabbing || typeof window === 'undefined') return undefined;
     const onMove = (event) => {
       const drag = dragRef.current;
-      if (!drag || !width) return;
+      if (!drag) return;
       const dx = event.clientX - drag.startX;
       drag.lastX = event.clientX;
-      if (Math.abs(dx) > 4) drag.moved = true;
-      const maxX = Math.max(0, (count - 1) * width);
-      scrollTo(Math.max(0, Math.min(maxX, drag.startScroll - dx)), false);
+      if (Math.abs(dx) > 6) drag.moved = true;
     };
     const onUp = (event) => {
       const drag = dragRef.current;
       if (!drag) return;
       dragRef.current = null;
       setGrabbing(false);
-      const node = scrollRef.current?.getScrollableNode?.();
-      if (node && snapStyleRef.current != null) node.style.scrollSnapType = snapStyleRef.current;
       if (!drag.moved) return;
-      onPanEnd?.();
       const endClientX = event?.clientX ?? drag.lastX ?? drag.startX;
-      const dx = endClientX - drag.startX;
-      const clampedX = Math.max(0, Math.min((count - 1) * width, drag.startScroll - dx));
-      settleAt(clampedX, -dx * 0.25);
+      triggerStep(endClientX - drag.startX);
     };
     window.addEventListener('mousemove', onMove);
     window.addEventListener('mouseup', onUp);
@@ -640,12 +579,18 @@ function SwipePager({ pageKeys, activeKey, renderPage, onChangePage, onPanEnd, s
       window.removeEventListener('mouseup', onUp);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [grabbing, width, count, activeIndex]);
+  }, [grabbing, count, activeIndex]);
 
   const handleTouchStart = (e) => {
     const t = e?.nativeEvent?.touches?.[0] || e?.touches?.[0];
     if (!t) return;
-    touchRef.current = { startX: t.pageX ?? t.clientX ?? 0, moved: false };
+    touchRef.current = {
+      startX: t.pageX ?? t.clientX ?? 0,
+      startY: t.pageY ?? t.clientY ?? 0,
+      lastX: t.pageX ?? t.clientX ?? 0,
+      lastY: t.pageY ?? t.clientY ?? 0,
+      moved: false,
+    };
   };
 
   const handleTouchMove = (e) => {
@@ -653,47 +598,36 @@ function SwipePager({ pageKeys, activeKey, renderPage, onChangePage, onPanEnd, s
     const t = e?.nativeEvent?.touches?.[0] || e?.touches?.[0];
     if (!tr || !t) return;
     const x = t.pageX ?? t.clientX ?? 0;
-    if (Math.abs(x - tr.startX) > 8) tr.moved = true;
+    const y = t.pageY ?? t.clientY ?? 0;
+    tr.lastX = x;
+    tr.lastY = y;
+    if (Math.abs(x - tr.startX) > 10) tr.moved = true;
   };
 
   const handleTouchEnd = () => {
     const tr = touchRef.current;
     touchRef.current = null;
-    if (tr?.moved) onPanEnd?.();
+    if (!tr || !tr.moved) return;
+    const dx = tr.lastX - tr.startX;
+    const dy = tr.lastY - tr.startY;
+    if (Math.abs(dx) > Math.abs(dy) * 1.1) {
+      triggerStep(dx);
+    }
   };
 
   return (
     <View
-      onLayout={(e) => setWidth(Math.round(e.nativeEvent.layout.width))}
       onMouseDown={handleMouseDown}
       onTouchStart={handleTouchStart}
       onTouchMove={handleTouchMove}
       onTouchEnd={handleTouchEnd}
       style={[
         { width: '100%', minWidth: 0, overflow: 'hidden', position: 'relative' },
-        { userSelect: 'none', cursor: count > 1 ? (grabbing ? 'grabbing' : 'grab') : 'default', touchAction: 'pan-x pan-y' },
+        { userSelect: 'none', cursor: count > 1 ? (grabbing ? 'grabbing' : 'grab') : 'default', touchAction: 'pan-y' },
         style,
       ]}
     >
-      {width > 0 ? (
-        <ScrollView
-          ref={scrollRef}
-          horizontal
-          pagingEnabled
-          showsHorizontalScrollIndicator={false}
-          onScroll={handleScroll}
-          scrollEventThrottle={16}
-          style={{ width: '100%' }}
-        >
-          {pageKeys.map((key, index) => (
-            <View key={key} style={{ width }}>
-              {renderPage(index)}
-            </View>
-          ))}
-        </ScrollView>
-      ) : (
-        <View style={{ width: '100%' }}>{renderPage(activeIndex)}</View>
-      )}
+      <View style={{ width: '100%', minWidth: 0 }}>{renderPage(activeIndex)}</View>
     </View>
   );
 }

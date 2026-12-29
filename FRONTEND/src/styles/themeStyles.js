@@ -1150,6 +1150,7 @@ export function createStyles(isLight = true, palette = DEFAULT_BRAND.palette) {
     // Main Content Area
     contentArea: {
       flex: 1,
+      minWidth: 0,
       flexDirection: 'column',
       backgroundColor: isLight ? '#f8fafc' : '#090d16'
     },

@@ -17,6 +17,7 @@ export default function ChartJsCanvas({
   style,
   accessibilityLabel,
 }) {
+  const containerRef = useRef(null);
   const canvasRef = useRef(null);
   const chartRef = useRef(null);
   const dataRef = useRef(data);
@@ -39,14 +40,31 @@ export default function ChartJsCanvas({
       chartRef.current = null;
     }
 
-    chartRef.current = new Chart(ctx, {
+    const chart = new Chart(ctx, {
       type,
       data: dataRef.current,
       options: optionsRef.current,
       plugins: pluginsRef.current || [],
     });
+    chartRef.current = chart;
+
+    const raf = typeof requestAnimationFrame === 'function'
+      ? requestAnimationFrame(() => {
+        if (chartRef.current === chart) chart.resize();
+      })
+      : null;
+
+    let observer = null;
+    if (typeof ResizeObserver !== 'undefined' && containerRef.current) {
+      observer = new ResizeObserver(() => {
+        if (chartRef.current === chart) chart.resize();
+      });
+      observer.observe(containerRef.current);
+    }
 
     return () => {
+      if (raf != null && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(raf);
+      if (observer) observer.disconnect();
       if (chartRef.current) {
         chartRef.current.destroy();
         chartRef.current = null;
@@ -64,10 +82,12 @@ export default function ChartJsCanvas({
 
   return (
     <View
+      ref={containerRef}
       style={[
         {
           width,
           height,
+          minWidth: 0,
           position: 'relative',
           overflow: 'hidden',
         },
