@@ -1005,7 +1005,7 @@ export default React.memo(function TicketPortalModal({
                                 borderRadius: 6,
                                 borderWidth: 1,
                                 borderColor: borderCol,
-                                backgroundColor: bgSubtle,
+                                backgroundColor: bgTrack,
                               }}
                             >
                               <Eye size={13} color={p.primary} />
@@ -1163,7 +1163,7 @@ export default React.memo(function TicketPortalModal({
         isAdmin={isAdmin}
         p={p}
         bgCard={bgCard}
-        bgSubtle={bgSubtle}
+        bgSubtle={bgTrack}
         borderCol={borderCol}
         textMain={textMain}
         textMuted={textMuted}
