@@ -7,11 +7,13 @@ import {
   TouchableOpacity,
   ScrollView,
   Platform,
+  ActivityIndicator,
   useWindowDimensions
 } from 'react-native';
-import { X, Search, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
+import { X, Search, ChevronDown, ChevronLeft, ChevronRight, Eye, RotateCw, ZoomIn, ZoomOut, FileText } from 'lucide-react';
 import { DEFAULT_BRAND } from '../../constants/branding';
 import { RADIUS } from '../../styles/themeStyles';
+import { fetchReceiptImageWithCache, getCachedReceiptImage } from '../../services/imageService';
 
 function localTodayYMD() {
   const d = new Date();
@@ -363,9 +365,10 @@ export default React.memo(function TicketPortalModal({
     }
   }, [visible, defaultEstablishment]);
 
-  // Admin per-ticket review notes
+  // Admin per-ticket review notes & receipt preview modal
   const [adminNotesMap, setAdminNotesMap] = useState({});
   const [busyTicketId, setBusyTicketId] = useState(null);
+  const [previewTicket, setPreviewTicket] = useState(null);
 
   useEffect(() => {
     setActiveTab(isManager && !isAdmin ? 'new' : 'list');
@@ -985,9 +988,32 @@ export default React.memo(function TicketPortalModal({
                             </Text>
                           </View>
 
-                          <Text style={{ fontSize: 12, color: textMuted }}>
-                            {`${typeLabel} · ${t.branch} · ${payload.receipt_date || '—'}`}
-                          </Text>
+                          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
+                            <Text style={{ fontSize: 12, color: textMuted, flex: 1, minWidth: 160 }}>
+                              {`${typeLabel} · ${t.branch} · ${payload.receipt_date || '—'}${t.creator?.name ? ` · by ${t.creator.name}` : ''}`}
+                            </Text>
+                            <TouchableOpacity
+                              onPress={() => setPreviewTicket(t)}
+                              accessibilityRole="button"
+                              accessibilityLabel={`View receipt details for ${t.title}`}
+                              style={{
+                                flexDirection: 'row',
+                                alignItems: 'center',
+                                gap: 5,
+                                paddingHorizontal: 10,
+                                paddingVertical: 5,
+                                borderRadius: 6,
+                                borderWidth: 1,
+                                borderColor: borderCol,
+                                backgroundColor: bgSubtle,
+                              }}
+                            >
+                              <Eye size={13} color={p.primary} />
+                              <Text style={{ fontSize: 11.5, fontWeight: '700', color: textMain }}>
+                                {(payload.file_path || payload.preview_data?.image) ? 'View Receipt' : 'View Details'}
+                              </Text>
+                            </TouchableOpacity>
+                          </View>
 
                           {!!payload.description && (
                             <Text style={{ fontSize: 12.5, color: textMain, marginTop: 2 }}>
@@ -1128,6 +1154,487 @@ export default React.memo(function TicketPortalModal({
           </ScrollView>
         </View>
       </View>
+
+      <TicketReceiptPreviewModal
+        ticket={previewTicket}
+        onClose={() => setPreviewTicket(null)}
+        isLight={isLight}
+        isPhone={isPhone}
+        isAdmin={isAdmin}
+        p={p}
+        bgCard={bgCard}
+        bgSubtle={bgSubtle}
+        borderCol={borderCol}
+        textMain={textMain}
+        textMuted={textMuted}
+        inputStyle={inputStyle}
+        adminNote={previewTicket ? (adminNotesMap[previewTicket.id] || '') : ''}
+        onChangeAdminNote={(val) => {
+          if (!previewTicket) return;
+          setAdminNotesMap(prev => ({ ...prev, [previewTicket.id]: val }));
+        }}
+        isBusy={previewTicket ? busyTicketId === previewTicket.id : false}
+        onApprove={async () => {
+          if (!previewTicket) return;
+          const id = previewTicket.id;
+          const note = adminNotesMap[id] || '';
+          const ok = await runTicketAction(id, () => onApproveTicket(id, note, true));
+          if (ok !== false) setPreviewTicket(null);
+        }}
+        onReject={async () => {
+          if (!previewTicket) return;
+          const id = previewTicket.id;
+          const note = adminNotesMap[id] || '';
+          const ok = await runTicketAction(id, () => onRejectTicket(id, note, true));
+          if (ok !== false) setPreviewTicket(null);
+        }}
+      />
     </Modal>
   );
 });
+
+function TicketReceiptPreviewModal({
+  ticket,
+  onClose,
+  isLight,
+  isPhone,
+  isAdmin,
+  p,
+  bgCard,
+  bgSubtle,
+  borderCol,
+  textMain,
+  textMuted,
+  inputStyle,
+  adminNote,
+  onChangeAdminNote,
+  isBusy,
+  onApprove,
+  onReject,
+}) {
+  const [imageUri, setImageUri] = useState('');
+  const [loadingImg, setLoadingImg] = useState(false);
+  const [rotation, setRotation] = useState(0);
+  const [zoomed, setZoomed] = useState(false);
+  const [confirmDecline, setConfirmDecline] = useState(false);
+
+  const payload = ticket?.payload || {};
+  const preview = payload.preview_data || {};
+  const rawImageSource = payload.file_path || preview.image || '';
+
+  useEffect(() => {
+    setRotation(0);
+    setZoomed(false);
+    setConfirmDecline(false);
+    if (!ticket || !rawImageSource) {
+      setImageUri('');
+      setLoadingImg(false);
+      return undefined;
+    }
+
+    const cached = getCachedReceiptImage(rawImageSource);
+    if (cached.isReady && cached.uri) {
+      setImageUri(cached.uri);
+      setLoadingImg(false);
+      return undefined;
+    }
+
+    let cancelled = false;
+    setLoadingImg(true);
+    setImageUri('');
+    fetchReceiptImageWithCache(rawImageSource)
+      .then((uri) => {
+        if (!cancelled) setImageUri(uri || '');
+      })
+      .catch(() => {
+        if (!cancelled) setImageUri('');
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingImg(false);
+      });
+
+    return () => { cancelled = true; };
+  }, [ticket?.id, rawImageSource]);
+
+  if (!ticket) return null;
+
+  const lineItems = Array.isArray(preview.lineItems)
+    ? preview.lineItems
+    : Array.isArray(preview.line_items)
+      ? preview.line_items
+      : Array.isArray(preview.items)
+        ? preview.items
+        : [];
+
+  const lineItemsSum = lineItems.reduce((sum, li) => {
+    const val = Number(li?.amount ?? li?.total ?? li?.price ?? 0);
+    return sum + (Number.isFinite(val) ? val : 0);
+  }, 0);
+
+  const ticketAmount = Number(payload.amount || 0);
+  const hasSumMismatch = lineItems.length > 0 && Math.abs(lineItemsSum - ticketAmount) > 0.5;
+  const orRef = preview.orSiNo || preview.or_si_no || preview.orNumber || preview.reference || payload.reference || '';
+  const establishment = payload.establishment || preview.supplier || ticket.branch || '—';
+  const typeLabel = TICKET_TYPES.find(tt => tt.key === ticket.ticket_type)?.label || ticket.ticket_type;
+
+  const formatMoney = (v) =>
+    `₱${(Number(v) || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+  return (
+    <Modal visible={Boolean(ticket)} transparent animationType="fade" onRequestClose={onClose}>
+      <View
+        style={{
+          flex: 1,
+          backgroundColor: 'rgba(15, 23, 42, 0.65)',
+          alignItems: 'center',
+          justifyContent: 'center',
+          padding: isPhone ? 10 : 20,
+        }}
+      >
+        <View
+          style={{
+            width: '100%',
+            maxWidth: 860,
+            maxHeight: isPhone ? '94%' : '90%',
+            backgroundColor: bgCard,
+            borderRadius: RADIUS.lg,
+            borderWidth: 1,
+            borderColor: borderCol,
+            overflow: 'hidden',
+          }}
+        >
+          {/* Header */}
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 10,
+              paddingHorizontal: isPhone ? 14 : 20,
+              paddingVertical: 14,
+              borderBottomWidth: 1,
+              borderBottomColor: borderCol,
+            }}
+          >
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={{ fontSize: 15, fontWeight: '800', color: textMain }} numberOfLines={1}>
+                {`Verify Ticket · ${ticket.title}`}
+              </Text>
+              <Text style={{ fontSize: 11.5, color: textMuted, marginTop: 2 }} numberOfLines={1}>
+                {`${ticket.ticket_number || 'Ticket'} · ${typeLabel} · ${ticket.branch} · ${payload.receipt_date || '—'}`}
+              </Text>
+            </View>
+            <TouchableOpacity
+              onPress={onClose}
+              style={{
+                width: 30,
+                height: 30,
+                borderRadius: 999,
+                backgroundColor: bgSubtle,
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexShrink: 0,
+              }}
+              accessibilityRole="button"
+              accessibilityLabel="Close receipt preview"
+            >
+              <X size={16} color={textMuted} />
+            </TouchableOpacity>
+          </View>
+
+          <ScrollView style={{ flexShrink: 1 }} contentContainerStyle={{ padding: isPhone ? 14 : 18, gap: 14 }}>
+            <View style={{ flexDirection: isPhone ? 'column' : 'row', gap: 16, alignItems: 'stretch' }}>
+              {/* Left: Scanned Receipt Image */}
+              <View
+                style={{
+                  flex: isPhone ? undefined : 1.05,
+                  minHeight: isPhone ? 240 : 340,
+                  backgroundColor: isLight ? '#f8fafc' : '#0f172a',
+                  borderRadius: RADIUS.md,
+                  borderWidth: 1,
+                  borderColor: borderCol,
+                  overflow: 'hidden',
+                  justifyContent: 'space-between',
+                }}
+              >
+                <View
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    paddingHorizontal: 12,
+                    paddingVertical: 8,
+                    borderBottomWidth: 1,
+                    borderBottomColor: borderCol,
+                  }}
+                >
+                  <Text style={{ fontSize: 11, fontWeight: '800', color: textMuted, letterSpacing: 0.4 }}>
+                    ATTACHED RECEIPT
+                  </Text>
+                  {imageUri ? (
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                      <TouchableOpacity
+                        onPress={() => setRotation(r => (r + 90) % 360)}
+                        style={{ padding: 5, borderRadius: 6, backgroundColor: bgCard, borderWidth: 1, borderColor: borderCol }}
+                        accessibilityRole="button"
+                        accessibilityLabel="Rotate receipt 90 degrees"
+                      >
+                        <RotateCw size={13} color={textMain} />
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        onPress={() => setZoomed(z => !z)}
+                        style={{ padding: 5, borderRadius: 6, backgroundColor: bgCard, borderWidth: 1, borderColor: borderCol }}
+                        accessibilityRole="button"
+                        accessibilityLabel={zoomed ? 'Reset zoom' : 'Zoom receipt'}
+                      >
+                        {zoomed ? <ZoomOut size={13} color={textMain} /> : <ZoomIn size={13} color={textMain} />}
+                      </TouchableOpacity>
+                    </View>
+                  ) : null}
+                </View>
+
+                <View style={{ flex: 1, minHeight: isPhone ? 210 : 300, alignItems: 'center', justifyContent: 'center', padding: 10, overflow: 'auto' }}>
+                  {loadingImg ? (
+                    <View style={{ alignItems: 'center', gap: 8 }}>
+                      <ActivityIndicator size="small" color={p.primary} />
+                      <Text style={{ fontSize: 12, color: textMuted }}>Loading receipt image...</Text>
+                    </View>
+                  ) : imageUri ? (
+                    <img
+                      src={imageUri}
+                      alt={`Receipt for ${ticket.title}`}
+                      style={{
+                        maxWidth: zoomed ? '160%' : '100%',
+                        maxHeight: zoomed ? 'none' : (isPhone ? 280 : 380),
+                        objectFit: 'contain',
+                        borderRadius: 6,
+                        transform: `rotate(${rotation}deg)`,
+                        transition: 'transform 150ms ease',
+                      }}
+                    />
+                  ) : (
+                    <View style={{ alignItems: 'center', gap: 6, padding: 20 }}>
+                      <FileText size={26} color={textMuted} />
+                      <Text style={{ fontSize: 12.5, fontWeight: '600', color: textMuted, textAlign: 'center' }}>
+                        No receipt image attached to this ticket.
+                      </Text>
+                    </View>
+                  )}
+                </View>
+              </View>
+
+              {/* Right: Extracted Receipt Data & Line Items */}
+              <View style={{ flex: 1, gap: 10 }}>
+                <View
+                  style={{
+                    padding: 12,
+                    borderRadius: RADIUS.md,
+                    borderWidth: 1,
+                    borderColor: borderCol,
+                    backgroundColor: bgSubtle,
+                    gap: 8,
+                  }}
+                >
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 }}>
+                    <Text style={{ fontSize: 11, fontWeight: '800', color: textMuted }}>DECLARED TOTAL</Text>
+                    <Text style={{ fontSize: 20, fontWeight: '800', color: textMain, fontVariant: ['tabular-nums'] }}>
+                      {formatMoney(ticketAmount)}
+                    </Text>
+                  </View>
+
+                  <View style={{ height: 1, backgroundColor: borderCol }} />
+
+                  {[
+                    { label: 'Establishment / Store', value: establishment },
+                    { label: 'Branch', value: ticket.branch },
+                    { label: 'Receipt Date', value: payload.receipt_date || '—' },
+                    { label: 'OR / SI / Ref #', value: orRef || '—' },
+                    { label: 'Submitted By', value: ticket.creator?.name ? `${ticket.creator.name}${ticket.creator.position ? ` (${ticket.creator.position})` : ''}` : '—' },
+                    { label: 'File Name', value: payload.file_name || '—' },
+                  ].map((row) => (
+                    <View key={row.label} style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 10 }}>
+                      <Text style={{ fontSize: 11.5, color: textMuted }}>{row.label}</Text>
+                      <Text style={{ fontSize: 12, fontWeight: '700', color: textMain, flexShrink: 1, textAlign: 'right' }} numberOfLines={2}>
+                        {row.value}
+                      </Text>
+                    </View>
+                  ))}
+
+                  {!!(payload.description || ticket.manager_notes) && (
+                    <View style={{ marginTop: 4, paddingTop: 6, borderTopWidth: 1, borderTopColor: borderCol, gap: 2 }}>
+                      <Text style={{ fontSize: 11, fontWeight: '700', color: textMuted }}>NOTES / PARTICULARS</Text>
+                      <Text style={{ fontSize: 12, color: textMain }}>
+                        {payload.description || ticket.manager_notes}
+                      </Text>
+                    </View>
+                  )}
+                </View>
+
+                {/* Itemized Line Items */}
+                <View
+                  style={{
+                    padding: 12,
+                    borderRadius: RADIUS.md,
+                    borderWidth: 1,
+                    borderColor: hasSumMismatch ? '#f59e0b' : borderCol,
+                    backgroundColor: bgCard,
+                    gap: 8,
+                  }}
+                >
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <Text style={{ fontSize: 11, fontWeight: '800', color: textMuted }}>
+                      {`ITEMIZED LINES (${lineItems.length})`}
+                    </Text>
+                    {lineItems.length > 0 && (
+                      <Text style={{ fontSize: 11.5, fontWeight: '700', color: hasSumMismatch ? '#d97706' : '#059669', fontVariant: ['tabular-nums'] }}>
+                        {`Sum: ${formatMoney(lineItemsSum)}`}
+                      </Text>
+                    )}
+                  </View>
+
+                  {hasSumMismatch && (
+                    <Text style={{ fontSize: 11, fontWeight: '700', color: '#d97706' }}>
+                      Line items sum differs from the declared ticket total. Check the receipt image before approving.
+                    </Text>
+                  )}
+
+                  {lineItems.length === 0 ? (
+                    <Text style={{ fontSize: 11.5, color: textMuted }}>
+                      No itemized line items extracted. Verify total against the attached receipt image.
+                    </Text>
+                  ) : (
+                    <View style={{ gap: 5, maxHeight: 170, overflow: 'auto' }}>
+                      {lineItems.map((li, idx) => {
+                        const itemName = String(li?.name || li?.item || li?.description || `Item ${idx + 1}`).trim();
+                        const qty = Number(li?.qty ?? li?.quantity ?? 1);
+                        const amt = Number(li?.amount ?? li?.total ?? li?.price ?? 0);
+                        return (
+                          <View
+                            key={`${itemName}-${idx}`}
+                            style={{
+                              flexDirection: 'row',
+                              alignItems: 'center',
+                              justifyContent: 'space-between',
+                              gap: 8,
+                              paddingVertical: 4,
+                              borderTopWidth: idx > 0 ? 1 : 0,
+                              borderTopColor: borderCol,
+                            }}
+                          >
+                            <Text style={{ flex: 1, fontSize: 12, color: textMain }} numberOfLines={1}>
+                              {`${Number.isFinite(qty) && qty > 1 ? `${qty}× ` : ''}${itemName}`}
+                            </Text>
+                            <Text style={{ fontSize: 12, fontWeight: '700', color: textMain, fontVariant: ['tabular-nums'] }}>
+                              {formatMoney(amt)}
+                            </Text>
+                          </View>
+                        );
+                      })}
+                    </View>
+                  )}
+                </View>
+              </View>
+            </View>
+          </ScrollView>
+
+          {/* Footer: Quick Verify & Approve/Decline */}
+          {isAdmin && ticket.status === 'pending' && (
+            <View
+              style={{
+                paddingHorizontal: isPhone ? 14 : 18,
+                paddingVertical: 12,
+                borderTopWidth: 1,
+                borderTopColor: borderCol,
+                backgroundColor: bgSubtle,
+                gap: 8,
+              }}
+            >
+              <TextInput
+                value={adminNote}
+                onChangeText={onChangeAdminNote}
+                placeholder="Optional admin note or decline reason..."
+                placeholderTextColor={textMuted}
+                style={[inputStyle, { height: 34, fontSize: 12 }]}
+              />
+              <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 8, flexWrap: 'wrap' }}>
+                {confirmDecline ? (
+                  <>
+                    <TouchableOpacity
+                      disabled={isBusy}
+                      onPress={onReject}
+                      style={{
+                        paddingHorizontal: 14,
+                        paddingVertical: 8,
+                        borderRadius: 7,
+                        backgroundColor: '#dc2626',
+                        opacity: isBusy ? 0.6 : 1,
+                      }}
+                    >
+                      <Text style={{ fontSize: 12.5, fontWeight: '700', color: '#ffffff' }}>
+                        Confirm Decline
+                      </Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      disabled={isBusy}
+                      onPress={() => setConfirmDecline(false)}
+                      style={{
+                        paddingHorizontal: 12,
+                        paddingVertical: 8,
+                        borderRadius: 7,
+                        borderWidth: 1,
+                        borderColor: borderCol,
+                        backgroundColor: bgCard,
+                      }}
+                    >
+                      <Text style={{ fontSize: 12.5, fontWeight: '600', color: textMain }}>
+                        Cancel
+                      </Text>
+                    </TouchableOpacity>
+                  </>
+                ) : (
+                  <TouchableOpacity
+                    disabled={isBusy}
+                    onPress={() => setConfirmDecline(true)}
+                    style={{
+                      paddingHorizontal: 14,
+                      paddingVertical: 8,
+                      borderRadius: 7,
+                      borderWidth: 1,
+                      borderColor: 'rgba(220, 38, 38, 0.35)',
+                      backgroundColor: bgCard,
+                      opacity: isBusy ? 0.6 : 1,
+                    }}
+                  >
+                    <Text style={{ fontSize: 12.5, fontWeight: '600', color: '#dc2626' }}>
+                      Decline
+                    </Text>
+                  </TouchableOpacity>
+                )}
+
+                <TouchableOpacity
+                  disabled={isBusy}
+                  onPress={onApprove}
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: 6,
+                    paddingHorizontal: 16,
+                    paddingVertical: 8,
+                    borderRadius: 7,
+                    backgroundColor: '#16a34a',
+                    opacity: isBusy ? 0.6 : 1,
+                  }}
+                >
+                  {isBusy ? <ActivityIndicator size="small" color="#ffffff" /> : null}
+                  <Text style={{ fontSize: 12.5, fontWeight: '700', color: '#ffffff' }}>
+                    {isBusy ? 'Saving...' : 'Approve & Save to Database'}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          )}
+        </View>
+      </View>
+    </Modal>
+  );
+}
