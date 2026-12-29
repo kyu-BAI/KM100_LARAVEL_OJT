@@ -214,58 +214,73 @@ export default function DocumentViewerModal({
             </View>
 
             <ScrollView style={[styles.viewerBody, isLight && styles.modalBodyLight]}>
-              <View style={styles.viewerStatsGrid}>
-                <View style={styles.viewerStatBox}>
-                  <Text style={styles.viewerStatLabel}>ESTABLISHMENT</Text>
-                  <Text style={[styles.viewerStatValue, { color: p.primary }]} numberOfLines={1}>
-                    {viewItem?.entity || viewItem?.establishment || viewItem?.previewData?.establishment || 'General'}
-                  </Text>
-                </View>
-                <View style={styles.viewerStatBox}>
-                  <Text style={styles.viewerStatLabel}>{(isConsumable || isSalesOrIncome) ? 'DATE RECORDED' : 'DATE SCANNED'}</Text>
-                  <Text style={styles.viewerStatValue}>
-                    {viewItem?.receiptDate || viewItem?.scannedDate || viewItem?.createdAt || '-'}
-                  </Text>
-                </View>
-                <View style={styles.viewerStatBox}>
-                  <Text style={styles.viewerStatLabel}>
-                    {isConsumable
-                      ? 'QUANTITY & UNIT'
-                      : isSalesOrIncome
-                        ? (viewItem?.category === 'Sales' ? 'SALES DATE' : 'INCOME DATE')
-                        : 'RECEIPT DATE (ISSUED)'}
-                  </Text>
-                  <Text style={styles.viewerStatValue}>
-                    {isConsumable
-                      ? `${viewItem?.quantity || 1} ${viewItem?.unit || 'pcs'}`
-                      : (viewItem?.receiptDate || viewItem?.previewData?.receipt_date || '-')}
-                  </Text>
-                </View>
-                <View style={styles.viewerStatBox}>
-                  <Text style={styles.viewerStatLabel}>{isConsumable ? 'TOTAL VALUE' : 'TOTAL AMOUNT'}</Text>
-                  <Text style={[styles.viewerStatValue, { color: '#34d399' }]}>
-                    {viewItem?.amount ? `₱${parseFloat(viewItem.amount).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : '₱0.00'}
-                  </Text>
-                </View>
-                <View style={styles.viewerStatBox}>
-                  <Text style={styles.viewerStatLabel}>DESCRIPTION</Text>
-                  <Text style={styles.viewerStatValue} numberOfLines={1}>
-                    {viewItem?.description || viewItem?.previewData?.description || viewItem?.title}
-                  </Text>
-                </View>
-                <View style={styles.viewerStatBox}>
-                  <Text style={styles.viewerStatLabel}>{isConsumable ? 'INVENTORY STATUS' : 'AUDIT STATUS'}</Text>
-                  <Text style={[styles.viewerStatValue, { color: '#34d399' }]}>
-                    {viewItem?.status || (isConsumable ? 'In Stock' : 'Active')}
-                  </Text>
-                </View>
-                <View style={styles.viewerStatBox}>
-                  <Text style={styles.viewerStatLabel}>CLASSIFICATION</Text>
-                  <Text style={styles.viewerStatValue}>
-                    {isConsumable ? 'Store Consumable' : `${viewItem?.fileFormat} (${viewItem?.fileSize})`}
-                  </Text>
-                </View>
-              </View>
+              {(() => {
+                const storeName = viewItem?.establishment || viewItem?.previewData?.establishment || viewItem?.entity || 'General';
+                const receiptDate = viewItem?.receiptDate || viewItem?.previewData?.receipt_date || viewItem?.scannedDate || viewItem?.createdAt || '-';
+                const orRef = viewItem?.orSiNo || viewItem?.previewData?.orSiNo || viewItem?.previewData?.or_si_no || viewItem?.previewData?.reference || '';
+                const desc = viewItem?.description || viewItem?.previewData?.description || '';
+                const rawNotes = String(viewItem?.notes || '').trim();
+                const isAutoDumpNotes = rawNotes.includes('Establishment:') && rawNotes.includes('Classification:');
+
+                return (
+                  <>
+                    <View style={styles.viewerStatsGrid}>
+                      <View style={styles.viewerStatBox}>
+                        <Text style={styles.viewerStatLabel}>{isConsumable ? 'ESTABLISHMENT' : 'STORE / ESTABLISHMENT'}</Text>
+                        <Text style={[styles.viewerStatValue, { color: p.primary }]} numberOfLines={1}>
+                          {storeName}
+                        </Text>
+                      </View>
+                      <View style={styles.viewerStatBox}>
+                        <Text style={styles.viewerStatLabel}>
+                          {isConsumable ? 'DATE RECORDED' : isSalesOrIncome ? (viewItem?.category === 'Sales' ? 'SALES DATE' : 'INCOME DATE') : 'RECEIPT DATE'}
+                        </Text>
+                        <Text style={[styles.viewerStatValue, { fontVariant: ['tabular-nums'] }]}>
+                          {receiptDate}
+                        </Text>
+                      </View>
+                      {isConsumable ? (
+                        <View style={styles.viewerStatBox}>
+                          <Text style={styles.viewerStatLabel}>QUANTITY & UNIT</Text>
+                          <Text style={[styles.viewerStatValue, { fontVariant: ['tabular-nums'] }]}>
+                            {`${viewItem?.quantity || 1} ${viewItem?.unit || 'pcs'}`}
+                          </Text>
+                        </View>
+                      ) : orRef ? (
+                        <View style={styles.viewerStatBox}>
+                          <Text style={styles.viewerStatLabel}>OR / REF #</Text>
+                          <Text style={[styles.viewerStatValue, { fontVariant: ['tabular-nums'] }]} numberOfLines={1}>
+                            {orRef}
+                          </Text>
+                        </View>
+                      ) : null}
+                      <View style={styles.viewerStatBox}>
+                        <Text style={styles.viewerStatLabel}>{isConsumable ? 'TOTAL VALUE' : 'TOTAL AMOUNT'}</Text>
+                        <Text style={[styles.viewerStatValue, { color: '#10b981', fontVariant: ['tabular-nums'] }]}>
+                          {viewItem?.amount ? `₱${parseFloat(viewItem.amount).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : '₱0.00'}
+                        </Text>
+                      </View>
+                      {desc && desc !== displayTitle ? (
+                        <View style={styles.viewerStatBox}>
+                          <Text style={styles.viewerStatLabel}>DESCRIPTION</Text>
+                          <Text style={styles.viewerStatValue} numberOfLines={1}>
+                            {desc}
+                          </Text>
+                        </View>
+                      ) : null}
+                    </View>
+
+                    {rawNotes && !isAutoDumpNotes && (
+                      <View style={styles.viewerSection}>
+                        <Text style={styles.viewerSectionTitle}>NOTES</Text>
+                        <View style={styles.notesBox}>
+                          <Text style={styles.notesText}>{rawNotes}</Text>
+                        </View>
+                      </View>
+                    )}
+                  </>
+                );
+              })()}
 
               {/* Store Consumable Details Card */}
               {isConsumable && (
@@ -338,24 +353,12 @@ export default function DocumentViewerModal({
                 </View>
               )}
 
-              {viewItem?.notes && (
-                <View style={styles.viewerSection}>
-                  <Text style={styles.viewerSectionTitle}>OFFICIAL NOTES & DESCRIPTIONS</Text>
-                  <View style={styles.notesBox}>
-                    <Text style={styles.notesText}>{viewItem.notes}</Text>
-                  </View>
-                </View>
-              )}
-
               {/* Scanned Physical Receipt Image Attachment */}
               {hasImageSource && (
                 <View style={styles.viewerSection}>
                   <View style={styles.previewHeaderRow}>
-                    <Text style={styles.viewerSectionTitle}>SCANNED PHYSICAL DOCUMENT PHOTO</Text>
+                    <Text style={styles.viewerSectionTitle}>RECEIPT PHOTO</Text>
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                      <Text style={[styles.previewBadge, { backgroundColor: 'rgba(52, 211, 153, 0.15)', color: '#34d399', borderColor: 'rgba(52, 211, 153, 0.3)' }]}>
-                        Verified Capture
-                      </Text>
                       <TouchableOpacity
                         style={{
                           flexDirection: 'row',
@@ -626,56 +629,6 @@ export default function DocumentViewerModal({
                   </View>
                 );
               })()}
-
-              {!isConsumable && viewItem?.previewData && (
-                <View style={styles.viewerSection}>
-                  <View style={styles.previewHeaderRow}>
-                    <Text style={styles.viewerSectionTitle}>EMBEDDED DOCUMENT CONTENT PREVIEW</Text>
-                    <Text style={styles.previewBadge}>Interactive Preview</Text>
-                  </View>
-
-                  <View style={styles.previewTableContainer}>
-                    <View style={styles.previewTableRowHeader}>
-                      {viewItem.previewData.columns?.map((col, cIdx) => (
-                        <Text key={cIdx} style={[styles.previewTh, { flex: cIdx === 0 ? 1.5 : 1 }]}>
-                          {col.toUpperCase()}
-                        </Text>
-                      ))}
-                    </View>
-
-                    {viewItem.previewData.rows
-                      ?.filter(row => {
-                        const label = String(row?.[0] || '').toLowerCase();
-                        return !label.includes('target database') && !label.includes('database table');
-                      })
-                      ?.map((row, rIdx) => (
-                        <View key={rIdx} style={[styles.previewTableRow, rIdx % 2 === 1 && styles.previewTableRowAlt]}>
-                          {row.map((cell, cIdx) => (
-                            <Text key={cIdx} style={[styles.previewTd, { flex: cIdx === 0 ? 1.5 : 1 }]}>
-                              {cell}
-                            </Text>
-                          ))}
-                        </View>
-                      ))}
-                  </View>
-
-                  {viewItem.previewData.summary && (
-                    <View style={styles.previewSummaryBox}>
-                      <Text style={styles.previewSummaryTitle}>SUMMARY METRICS</Text>
-                      <View style={styles.previewSummaryGrid}>
-                        {Object.entries(viewItem.previewData.summary)
-                          .filter(([key]) => !key.toLowerCase().includes('database') && !key.toLowerCase().includes('table'))
-                          .map(([key, val]) => (
-                            <View key={key} style={styles.previewSummaryItem}>
-                              <Text style={styles.summaryItemKey}>{key}:</Text>
-                              <Text style={styles.summaryItemVal}>{val}</Text>
-                            </View>
-                          ))}
-                      </View>
-                    </View>
-                  )}
-                </View>
-              )}
             </ScrollView>
           </View>
         </View>
